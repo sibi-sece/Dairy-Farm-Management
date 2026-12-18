@@ -83,7 +83,9 @@ function getDummyPasswordHash() {
 export async function getSession(request, response) {
   const authenticatedSession = await findAuthenticatedSession(request);
   if (!authenticatedSession) {
-    response.clearCookie(SESSION_COOKIE_NAME, getSessionCookieOptions());
+    if (readSessionCookie(request)) {
+      response.clearCookie(SESSION_COOKIE_NAME, getSessionCookieOptions());
+    }
     response.json({
       authenticated: false,
       setupRequired: !(await Admin.exists({ _id: PRIMARY_ADMIN_ID })),

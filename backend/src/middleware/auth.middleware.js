@@ -10,10 +10,12 @@ export function hashSessionToken(token) {
 }
 
 export function getSessionCookieOptions() {
+  const isProduction = process.env.NODE_ENV === "production";
+
   return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "strict",
+    secure: isProduction,
+    sameSite: isProduction ? "none" : "strict",
     path: "/api",
   };
 }
@@ -66,7 +68,9 @@ export async function requireAdmin(request, response, next) {
   try {
     const authenticatedSession = await findAuthenticatedSession(request);
     if (!authenticatedSession) {
-      response.clearCookie(SESSION_COOKIE_NAME, getSessionCookieOptions());
+      if (readSessionCookie(request)) {
+        response.clearCookie(SESSION_COOKIE_NAME, getSessionCookieOptions());
+      }
       response.status(401).json({ message: "Authentication required." });
       return;
     }

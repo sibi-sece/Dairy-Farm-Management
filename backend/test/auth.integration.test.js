@@ -10,6 +10,8 @@ import { hashSessionToken, SESSION_COOKIE_NAME } from "../src/middleware/auth.mi
 
 const testMongoUri = process.env.AUTH_TEST_MONGODB_URI;
 const frontendOrigin = "http://127.0.0.1:5173";
+const productionFrontendOrigin =
+  "https://dairy-farm-management-orpin.vercel.app";
 
 function assertDedicatedTestDatabase(uri) {
   const databaseName = decodeURIComponent(new URL(uri).pathname.slice(1));
@@ -84,6 +86,8 @@ test(
       assert.ok(setCookie);
       assert.match(setCookie, new RegExp(`^${SESSION_COOKIE_NAME}=`));
       assert.match(setCookie, /HttpOnly/i);
+      assert.match(setCookie, /Path=\/api/i);
+      assert.match(setCookie, /Expires=/i);
       assert.match(setCookie, /SameSite=Strict/i);
       assert.doesNotMatch(setCookie, /Secure/i);
       return setCookie.split(";", 1)[0];
@@ -92,6 +96,7 @@ test(
     try {
       const initialState = await request("/api/auth/session");
       assert.equal(initialState.headers.get("cache-control"), "no-store");
+      assert.equal(initialState.headers.get("set-cookie"), null);
       assert.deepEqual(await initialState.json(), {
         authenticated: false,
         setupRequired: true,
@@ -99,6 +104,7 @@ test(
 
       const unauthenticated = await request("/api/cows");
       assert.equal(unauthenticated.status, 401);
+      assert.equal(unauthenticated.headers.get("set-cookie"), null);
 
       const preflight = await fetch(`${baseUrl}/api/auth/login`, {
         method: "OPTIONS",
@@ -115,6 +121,24 @@ test(
       );
       assert.equal(
         preflight.headers.get("access-control-allow-credentials"),
+        "true",
+      );
+
+      const productionPreflight = await fetch(`${baseUrl}/api/auth/login`, {
+        method: "OPTIONS",
+        headers: {
+          Origin: productionFrontendOrigin,
+          "Access-Control-Request-Method": "POST",
+          "Access-Control-Request-Headers": "content-type",
+        },
+      });
+      assert.equal(productionPreflight.status, 204);
+      assert.equal(
+        productionPreflight.headers.get("access-control-allow-origin"),
+        productionFrontendOrigin,
+      );
+      assert.equal(
+        productionPreflight.headers.get("access-control-allow-credentials"),
         "true",
       );
 
@@ -172,6 +196,7 @@ test(
       assert.equal(secondSetup.status, 409);
 
       const restored = await request("/api/auth/session", { cookie: setupCookie });
+      assert.equal(restored.headers.get("set-cookie"), null);
       const restoredBody = await restored.json();
       assert.equal(restoredBody.authenticated, true);
       assert.equal(restoredBody.csrfToken, setupBody.csrfToken);
@@ -234,6 +259,7 @@ test(
           200,
           `${endpoint} should remain available to Admin`,
         );
+        assert.equal(response.headers.get("set-cookie"), null);
       }
 
       const protectedFinance = await request("/api/finance/summary");
@@ -265,6 +291,13 @@ test(
         cookie: `${SESSION_COOKIE_NAME}=${expiredToken}`,
       });
       assert.equal(expiredRequest.status, 401);
+      assert.match(expiredRequest.headers.get("set-cookie"), /Expires=/i);
+
+      const expiredSession = await request("/api/auth/session", {
+        cookie: `${SESSION_COOKIE_NAME}=${expiredToken}`,
+      });
+      assert.match(expiredSession.headers.get("set-cookie"), /Expires=/i);
+      assert.equal((await expiredSession.json()).authenticated, false);
 
       const logout = await request("/api/auth/logout", {
         method: "POST",
@@ -272,6 +305,7 @@ test(
         csrf: loginBody.csrfToken,
       });
       assert.equal(logout.status, 204);
+      assert.match(logout.headers.get("set-cookie"), /Expires=/i);
       const afterLogout = await request("/api/cows", { cookie: loginCookie });
       assert.equal(afterLogout.status, 401);
       const sessionAfterLogout = await request("/api/auth/session", {

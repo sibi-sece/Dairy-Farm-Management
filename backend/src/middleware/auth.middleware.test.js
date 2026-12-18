@@ -26,7 +26,7 @@ test("reads only the configured session cookie", () => {
   assert.equal(readSessionCookie({ headers: { cookie: "other=value" } }), null);
 });
 
-test("uses HttpOnly SameSite cookies and enables Secure in production", () => {
+test("uses secure cross-site cookies in production and strict cookies in development", () => {
   const originalEnvironment = process.env.NODE_ENV;
 
   try {
@@ -39,7 +39,12 @@ test("uses HttpOnly SameSite cookies and enables Secure in production", () => {
     });
 
     process.env.NODE_ENV = "production";
-    assert.equal(getSessionCookieOptions().secure, true);
+    assert.deepEqual(getSessionCookieOptions(), {
+      httpOnly: true,
+      secure: true,
+      sameSite: "none",
+      path: "/api",
+    });
   } finally {
     if (originalEnvironment === undefined) {
       delete process.env.NODE_ENV;
