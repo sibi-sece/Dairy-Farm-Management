@@ -85,6 +85,10 @@ when given only a bare backend origin. Set the backend `CORS_ORIGIN` to the exac
 frontend origin (for example, `https://<project>.vercel.app`). Changes to
 `VITE_API_BASE_URL` require a new frontend deployment.
 
+For Vercel, set the project Root Directory to `frontend`. The Vercel rewrite in
+`frontend/vercel.json` serves the Vite SPA entry point for client-side routes
+such as `/login`, so direct navigation and page reloads resolve correctly.
+
 The backend connects to MongoDB before it starts listening. If startup reports
 `MongooseServerSelectionError` / `ReplicaSetNoPrimary`, check Atlas IP
 allowlisting, cluster availability, DNS/network access to port 27017, and the
